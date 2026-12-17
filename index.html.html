@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controle do relé</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+ :root{--bg:#f2f4f7;--card:#fff;--tx:#1d2433;--mut:#6b7280;--acc:#2557d6;--on:#0a8f3c;--off:#b3261e;--btn:#e4e7ec;--bd:#cfd4dc}
+ @media (prefers-color-scheme:dark){:root{--bg:#11151c;--card:#1b212b;--tx:#e8ebf0;--mut:#9aa3b2;--acc:#5b84f0;--on:#3ccf74;--off:#f0706a;--btn:#2a3240;--bd:#3a4352}}
+ *{box-sizing:border-box}
+ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);margin:0;padding:16px}
+ .wrap{max-width:460px;margin:0 auto}
+ h1{font-size:1.3rem;margin:0 0 4px}
+ #conn{font-size:.85rem;color:var(--mut);margin-bottom:14px}
+ .card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 1px 4px #0002}
+ h2{font-size:1rem;margin:0 0 12px;color:var(--mut)}
+ .big{display:flex;gap:12px}.big div{flex:1;text-align:center}
+ .val{font-size:2.2rem;font-weight:700}.lbl{color:var(--mut);font-size:.85rem}
+ .state{font-size:1.4rem;font-weight:700}.on{color:var(--on)}.off{color:var(--off)}
+ .row{display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap}
+ .row label{width:110px}
+ input{padding:8px;font-size:1rem;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
+ input[type=number]{width:70px}
+ .full{width:100%;margin:4px 0 8px}
+ button{padding:10px 14px;font-size:1rem;border:0;border-radius:10px;cursor:pointer;background:var(--btn);color:var(--tx)}
+ button.sel,.primary{background:var(--acc);color:#fff}
+ .modes{display:flex;gap:8px;margin-top:12px}.modes button{flex:1}
+ .primary{width:100%;margin-top:8px}
+ #msg{font-size:.9rem;min-height:1.2em;margin-top:8px;color:var(--mut)}
+ .hide{display:none}
+ a{color:var(--acc);font-size:.85rem}
+</style></head><body><div class="wrap">
+<h1>Controle do relé</h1>
+<div id="conn">Desconectado</div>
+
+<!-- Tela de acesso -->
+<div class="card" id="login">
+ <h2>Acesso</h2>
+ <label class="lbl">Endereço do servidor MQTT</label>
+ <input class="full" id="host" placeholder="xxxxxxxx.ala.us-east-1.emqxsl.com">
+ <label class="lbl">Porta WebSocket (EMQX: 8084 · HiveMQ: 8884)</label>
+ <input class="full" id="port" value="8084">
+ <label class="lbl">Usuário</label><input class="full" id="user">
+ <label class="lbl">Senha</label><input class="full" id="pass" type="password">
+ <label class="lbl">Tópico base</label><input class="full" id="base" value="casa/rele1">
+ <button class="primary" onclick="connect()">Entrar</button>
+ <div class="lbl" style="margin-top:8px">Os dados ficam guardados só neste aparelho.</div>
+</div>
+
+<div id="panel" class="hide">
+ <div class="card"><h2>Ambiente</h2>
+  <div class="big">
+   <div><div class="val" id="t">--</div><div class="lbl">Temperatura (°C)</div></div>
+   <div><div class="val" id="h">--</div><div class="lbl">Umidade (%)</div></div>
+  </div>
+ </div>
+
+ <div class="card"><h2>Relé</h2>
+  <div class="state" id="rs">--</div>
+  <div class="lbl" id="nx"></div>
+  <div class="modes">
+   <button id="m-auto" onclick="send('mode:auto')">Automático</button>
+   <button id="m-on"   onclick="send('mode:on')">Ligar fixo</button>
+   <button id="m-off"  onclick="send('mode:off')">Desligar fixo</button>
+  </div>
+ </div>
+
+ <div class="card"><h2>Temporizador (modo automático)</h2>
+  <div class="row"><label>Liga a cada</label>
+   <input id="ih" type="number" min="0" max="168"> h
+   <input id="im" type="number" min="0" max="59"> min</div>
+  <div class="row"><label>Fica ligado</label>
+   <input id="dh" type="number" min="0" max="168"> h
+   <input id="dm" type="number" min="0" max="59"> min</div>
+  <button class="primary" onclick="save()">Salvar</button>
+  <div id="msg"></div>
+ </div>
+ <a href="#" onclick="logout();return false">Sair deste aparelho</a>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let client=null, base='', st=null, filled=false, lastSeen=0, online=null, nextAt=null;
+
+function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+
+['host','port','user','pass','base'].forEach(k=>{const v=load('rele_'+k); if(v) $(k).value=v;});
+
+function connect(){
+ const host=$('host').value.trim(), port=$('port').value.trim()||'8084', user=$('user').value.trim(), pass=$('pass').value;
+ base=$('base').value.trim().replace(/\/$/,'');
+ if(!host||!user||!pass||!base){$('conn').textContent='Preencha todos os campos';return;}
+ ['host','port','user','pass','base'].forEach(k=>store('rele_'+k,$(k).value.trim()));
+ if(client) client.end(true);
+ $('conn').textContent='Conectando...';
+ client=mqtt.connect('wss://'+host+':'+port+'/mqtt',{username:user,password:pass,
+   clientId:'painel-'+Math.random().toString(16).slice(2,10),reconnectPeriod:4000,connectTimeout:10000});
+ client.on('connect',()=>{
+   $('conn').textContent='Conectado ao servidor';
+   $('login').classList.add('hide'); $('panel').classList.remove('hide');
+   client.subscribe([base+'/status',base+'/online']);
+ });
+ client.on('error',e=>{$('conn').textContent='Erro: '+(e.message||e);
+   if(/auth|Not authorized|Bad user/i.test(e.message||'')){client.end(true);$('login').classList.remove('hide');$('panel').classList.add('hide');}});
+ client.on('offline',()=>$('conn').textContent='Sem conexão com o servidor — tentando de novo...');
+ client.on('message',(topic,buf)=>{
+   const s=buf.toString();
+   if(topic===base+'/online'){online=(s==='1');render();return;}
+   try{st=JSON.parse(s);lastSeen=Date.now();nextAt=st.next>=0?Date.now()+st.next*1000:null;render();}catch(e){}
+ });
+}
+
+function logout(){['host','user','pass'].forEach(k=>store('rele_'+k));if(client)client.end(true);location.reload();}
+
+function fmt(s){if(s<0)return'';const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+ return (h?h+'h ':'')+(h||m?m+'min ':'')+x+'s';}
+
+function render(){
+ if(!st) return;
+ $('t').textContent=st.temp===null?'erro':st.temp.toFixed(1);
+ $('h').textContent=st.hum===null?'erro':st.hum.toFixed(0);
+ const rs=$('rs'); rs.textContent=st.relay?'LIGADO':'DESLIGADO'; rs.className='state '+(st.relay?'on':'off');
+ const left=nextAt?Math.max(0,Math.round((nextAt-Date.now())/1000)):-1;
+ $('nx').textContent=left>=0?((st.relay?'Desliga em ':'Liga em ')+fmt(left)):'Modo manual';
+ ['auto','on','off'].forEach(m=>$('m-'+m).className=(st.mode===m?'sel':''));
+ if(!filled){
+  $('ih').value=Math.floor(st.interval/3600);$('im').value=Math.floor(st.interval%3600/60);
+  $('dh').value=Math.floor(st.duration/3600);$('dm').value=Math.floor(st.duration%3600/60);filled=true;}
+ if(st.msg) $('msg').textContent=st.msg;
+ const age=(Date.now()-lastSeen)/1000;
+ if(online===false||age>20) $('conn').textContent='Placa fora do ar (último dado há '+Math.round(age)+' s)';
+ else if(client&&client.connected) $('conn').textContent='Placa on-line';
+}
+setInterval(render,1000);
+
+function send(cmd){
+ if(!client||!client.connected){$('msg').textContent='Sem conexão';return;}
+ client.publish(base+'/cmd',cmd,{qos:1}); $('msg').textContent='Enviando...';
+}
+function save(){
+ const v=id=>parseInt($(id).value||'0',10);
+ const iv=v('ih')*3600+v('im')*60, du=v('dh')*3600+v('dm')*60;
+ if(iv<60||iv>7*24*3600){$('msg').textContent='Intervalo deve ser entre 1 min e 7 dias';return;}
+ if(du<60||du>=iv){$('msg').textContent='Tempo ligado deve ser de pelo menos 1 min e menor que o intervalo';return;}
+ filled=false; send('cfg:'+iv+','+du);
+}
+
+if(load('rele_host')&&load('rele_user')&&load('rele_pass')) connect();
+</script></body></html>
