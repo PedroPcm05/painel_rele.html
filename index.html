@@ -1,150 +1,383 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Controle do relé</title>
+<html lang="pt-BR"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Painel do relé</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f17'/%3E%3Cpath d='M36 8 18 36h12l-4 20 20-30H34z' fill='%234ade80'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0f17'/%3E%3Cpath d='M36 8 18 36h12l-4 20 20-30H34z' fill='%234ade80'/%3E%3C/svg%3E">
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
- :root{--bg:#f2f4f7;--card:#fff;--tx:#1d2433;--mut:#6b7280;--acc:#2557d6;--on:#0a8f3c;--off:#b3261e;--btn:#e4e7ec;--bd:#cfd4dc}
- @media (prefers-color-scheme:dark){:root{--bg:#11151c;--card:#1b212b;--tx:#e8ebf0;--mut:#9aa3b2;--acc:#5b84f0;--on:#3ccf74;--off:#f0706a;--btn:#2a3240;--bd:#3a4352}}
- *{box-sizing:border-box}
- body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);margin:0;padding:16px}
- .wrap{max-width:460px;margin:0 auto}
- h1{font-size:1.3rem;margin:0 0 4px}
- #conn{font-size:.85rem;color:var(--mut);margin-bottom:14px}
- .card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 1px 4px #0002}
- h2{font-size:1rem;margin:0 0 12px;color:var(--mut)}
- .big{display:flex;gap:12px}.big div{flex:1;text-align:center}
- .val{font-size:2.2rem;font-weight:700}.lbl{color:var(--mut);font-size:.85rem}
- .state{font-size:1.4rem;font-weight:700}.on{color:var(--on)}.off{color:var(--off)}
- .row{display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap}
- .row label{width:110px}
- input{padding:8px;font-size:1rem;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
- input[type=number]{width:70px}
- .full{width:100%;margin:4px 0 8px}
- button{padding:10px 14px;font-size:1rem;border:0;border-radius:10px;cursor:pointer;background:var(--btn);color:var(--tx)}
- button.sel,.primary{background:var(--acc);color:#fff}
- .modes{display:flex;gap:8px;margin-top:12px}.modes button{flex:1}
- .primary{width:100%;margin-top:8px}
- #msg{font-size:.9rem;min-height:1.2em;margin-top:8px;color:var(--mut)}
- .hide{display:none}
- a{color:var(--acc);font-size:.85rem}
-</style></head><body><div class="wrap">
-<h1>Controle do relé</h1>
-<div id="conn">Desconectado</div>
+:root{
+  --bg:#0b0f17;--card1:#151b27;--card2:#121722;--line:#1f2736;--inset:#0d121b;
+  --tx:#e9edf5;--tx2:#aab3c5;--mut:#8892a6;
+  --green:#4ade80;--green2:#22c55e;--blue:#2f6bff;--red:#f87171;--amber:#fbbf24;
+  --temp1:#fbbf24;--temp2:#f97316;--hum1:#38bdf8;--hum2:#6366f1;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);
+  padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 28px);min-height:100vh}
+.wrap{max-width:440px;margin:0 auto}
+.hide{display:none!important}
 
-<!-- Tela de acesso -->
-<div class="card" id="login">
- <h2>Acesso</h2>
- <label class="lbl">Endereço do servidor MQTT</label>
- <input class="full" id="host" placeholder="xxxxxxxx.ala.us-east-1.emqxsl.com">
- <label class="lbl">Porta WebSocket (EMQX: 8084 · HiveMQ: 8884)</label>
- <input class="full" id="port" value="8084">
- <label class="lbl">Usuário</label><input class="full" id="user">
- <label class="lbl">Senha</label><input class="full" id="pass" type="password">
- <label class="lbl">Tópico base</label><input class="full" id="base" value="casa/rele1">
- <button class="primary" onclick="connect()">Entrar</button>
- <div class="lbl" style="margin-top:8px">Os dados ficam guardados só neste aparelho.</div>
+/* topo */
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:12px}
+.top h1{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.top .sub{font-size:12px;color:var(--mut);margin-top:3px}
+.pill{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:7px 11px;border-radius:999px;white-space:nowrap;
+  background:#1c2230;color:var(--mut)}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill.ok{background:#12291d;color:var(--green)}.pill.ok .dot{box-shadow:0 0 8px var(--green)}
+.pill.bad{background:#2d1517;color:var(--red)}
+.pill.wait .dot{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25}}
+
+/* cartões */
+.card{background:linear-gradient(180deg,var(--card1),var(--card2));border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px}
+.card h3{font-size:13px;color:var(--mut);font-weight:500;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.grid .card{margin:0}
+
+/* mostradores */
+.gauge{text-align:center;padding:14px 8px 16px;position:relative}
+.gauge svg{display:block;margin:0 auto;width:100%;max-width:130px;height:auto}
+.gauge .arc{transition:stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)}
+.gval{position:absolute;left:0;right:0;top:50px;text-align:center}
+.gval b{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.gval span{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.glbl{font-size:13px;color:var(--tx2);font-weight:500;margin-top:4px}
+
+/* relé */
+.relay{display:flex;align-items:center;gap:16px}
+.ring{position:relative;width:96px;height:96px;flex:none}
+.ring svg{width:96px;height:96px}
+.ring .arc{transition:stroke-dasharray .9s linear,stroke .3s}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring .c b{font-size:18px;font-variant-numeric:tabular-nums}
+.ring .c span{font-size:11px;color:var(--mut)}
+.rt{min-width:0}
+.rt h2{font-size:13px;color:var(--mut);font-weight:500}
+.state{font-size:25px;font-weight:700;margin:2px 0 4px;letter-spacing:-.01em}
+.state.on{color:var(--green)}.state.off{color:var(--red)}
+.rt p{font-size:12px;color:var(--tx2)}
+.switch{margin-left:auto;flex:none;width:60px;height:34px;border-radius:999px;background:#2a3240;position:relative;border:0;cursor:pointer;transition:background .25s,box-shadow .25s}
+.switch:after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.3,1.4,.6,1)}
+.switch.on{background:var(--green2);box-shadow:0 0 16px #22c55e55}
+.switch.on:after{transform:translateX(26px)}
+.seg{display:flex;background:var(--inset);border-radius:12px;padding:4px;margin-top:16px;gap:2px}
+.seg button{flex:1;font:inherit;font-size:13px;padding:10px 0;border-radius:9px;color:var(--mut);font-weight:500;background:none;border:0;cursor:pointer;transition:background .2s,color .2s}
+.seg button.on{background:var(--blue);color:#fff}
+
+/* gráfico */
+.leg{display:flex;gap:12px;font-size:11px;color:var(--tx2)}
+.leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.chart{position:relative;height:150px;touch-action:pan-y}
+.chart svg{width:100%;height:100%;display:block;overflow:visible}
+.chart .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--mut);text-align:center;padding:0 20px}
+.tip{position:absolute;top:-4px;background:#0b0f17ee;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:12px;pointer-events:none;white-space:nowrap;transform:translateX(-50%)}
+.tip small{color:var(--mut)}
+.xl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:8px}
+
+/* temporizador */
+.row{display:flex;gap:10px}
+.box{flex:1;background:var(--inset);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0}
+.box small{font-size:11px;color:var(--mut)}
+.box .in{display:flex;align-items:baseline;gap:4px;margin-top:4px}
+.box input{width:42px;background:none;border:0;border-bottom:1px dashed #33405a;color:var(--tx);font:inherit;font-size:21px;font-weight:700;padding:0 0 2px;text-align:right;-moz-appearance:textfield}
+.box input::-webkit-inner-spin-button,.box input::-webkit-outer-spin-button{-webkit-appearance:none}
+.box .tri{gap:2px}.box .tri input{width:26px;font-size:19px}.box .tri em{font-size:12px;margin-right:3px}
+.box input:focus{outline:none;border-bottom-color:var(--blue)}
+.box em{font-style:normal;font-size:13px;color:var(--mut);margin-right:4px}
+.bar{height:8px;background:var(--inset);border-radius:99px;margin-top:16px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green2),var(--green));border-radius:99px;transition:width .9s linear}
+.bar.off i{background:linear-gradient(90deg,#33405a,#4b5a78)}
+.bl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:6px}
+.btn{display:block;width:100%;margin-top:14px;background:var(--blue);color:#fff;border:0;padding:13px;border-radius:12px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:filter .2s,transform .1s}
+.btn:active{transform:scale(.98)}
+.btn:disabled{filter:grayscale(1) brightness(.6)}
+
+/* login */
+.login label{display:block;font-size:12px;color:var(--mut);margin:12px 0 5px}
+.login input{width:100%;background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:11px 12px;color:var(--tx);font:inherit;font-size:15px}
+.login input:focus{outline:none;border-color:var(--blue)}
+.login .two{display:grid;grid-template-columns:1fr 100px;gap:10px}
+.login p{font-size:12px;color:var(--mut);margin-top:12px;line-height:1.5}
+
+/* aviso */
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translate(-50%,20px);opacity:0;background:#1c2230;border:1px solid var(--line);color:var(--tx);
+  padding:11px 16px;border-radius:12px;font-size:13px;transition:all .3s;pointer-events:none;max-width:calc(100% - 32px);text-align:center;box-shadow:0 8px 30px #0008}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{border-color:#7f1d1d;color:#fecaca}
+.foot{text-align:center;margin-top:6px}
+.foot a{color:var(--mut);font-size:12px}
+.stale{opacity:.55;transition:opacity .3s}
+</style>
+</head><body>
+<div class="wrap">
+
+<div class="top">
+  <div><h1 id="title">Painel do relé</h1><div class="sub" id="sub">Conecte-se para começar</div></div>
+  <div class="pill" id="pill"><span class="dot"></span><span id="pillTx">Desconectado</span></div>
+</div>
+
+<!-- Acesso -->
+<div class="card login" id="login">
+  <h3>Acesso ao servidor</h3>
+  <div class="two">
+    <div><label for="host">Endereço do servidor MQTT</label><input id="host" placeholder="xxxx.ala.us-east-1.emqxsl.com" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <div><label for="port">Porta WSS</label><input id="port" value="8084" inputmode="numeric"></div>
+  </div>
+  <label for="user">Usuário</label><input id="user" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <label for="pass">Senha</label><input id="pass" type="password">
+  <label for="base">Tópico base (o mesmo do ESP32)</label><input id="base" value="casa/rele1" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <label for="name">Nome do painel (opcional)</label><input id="name" placeholder="Ex.: Estufa">
+  <button class="btn" onclick="connect()">Entrar</button>
+  <p>Os dados de acesso ficam guardados só neste aparelho. EMQX usa a porta 8084; HiveMQ, 8884.</p>
 </div>
 
 <div id="panel" class="hide">
- <div class="card"><h2>Ambiente</h2>
-  <div class="big">
-   <div><div class="val" id="t">--</div><div class="lbl">Temperatura (°C)</div></div>
-   <div><div class="val" id="h">--</div><div class="lbl">Umidade (%)</div></div>
+  <div class="grid">
+    <div class="card gauge">
+      <svg viewBox="0 0 120 120"><defs><linearGradient id="gt" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="var(--temp2)"/><stop offset="1" stop-color="var(--temp1)"/></linearGradient></defs>
+        <circle cx="60" cy="60" r="48" fill="none" stroke="var(--line)" stroke-width="10" stroke-dasharray="226 302" transform="rotate(135 60 60)" stroke-linecap="round"/>
+        <circle class="arc" id="gT" cx="60" cy="60" r="48" fill="none" stroke="url(#gt)" stroke-width="10" stroke-dasharray="0 302" transform="rotate(135 60 60)" stroke-linecap="round"/></svg>
+      <div class="gval"><b id="t">--</b><span>°C</span></div>
+      <div class="glbl">Temperatura</div>
+    </div>
+    <div class="card gauge">
+      <svg viewBox="0 0 120 120"><defs><linearGradient id="gh" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="var(--hum2)"/><stop offset="1" stop-color="var(--hum1)"/></linearGradient></defs>
+        <circle cx="60" cy="60" r="48" fill="none" stroke="var(--line)" stroke-width="10" stroke-dasharray="226 302" transform="rotate(135 60 60)" stroke-linecap="round"/>
+        <circle class="arc" id="gH" cx="60" cy="60" r="48" fill="none" stroke="url(#gh)" stroke-width="10" stroke-dasharray="0 302" transform="rotate(135 60 60)" stroke-linecap="round"/></svg>
+      <div class="gval"><b id="h">--</b><span>% UR</span></div>
+      <div class="glbl">Umidade</div>
+    </div>
   </div>
- </div>
 
- <div class="card"><h2>Relé</h2>
-  <div class="state" id="rs">--</div>
-  <div class="lbl" id="nx"></div>
-  <div class="modes">
-   <button id="m-auto" onclick="send('mode:auto')">Automático</button>
-   <button id="m-on"   onclick="send('mode:on')">Ligar fixo</button>
-   <button id="m-off"  onclick="send('mode:off')">Desligar fixo</button>
+  <div class="card">
+    <div class="relay">
+      <div class="ring"><svg viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r="40" fill="none" stroke="var(--line)" stroke-width="8"/>
+        <circle class="arc" id="ringArc" cx="48" cy="48" r="40" fill="none" stroke="var(--green)" stroke-width="8" stroke-dasharray="0 252" transform="rotate(-90 48 48)" stroke-linecap="round"/></svg>
+        <div class="c"><b id="ringT">--</b><span id="ringL"></span></div></div>
+      <div class="rt"><h2>Relé</h2><div class="state" id="rs">--</div><p id="nx"></p></div>
+      <button class="switch" id="sw" aria-label="Ligar ou desligar o relé" onclick="toggle()"></button>
+    </div>
+    <div class="seg">
+      <button id="m-auto" onclick="send('mode:auto')">Automático</button>
+      <button id="m-on" onclick="send('mode:on')">Ligar fixo</button>
+      <button id="m-off" onclick="send('mode:off')">Desligar fixo</button>
+    </div>
   </div>
- </div>
 
- <div class="card"><h2>Temporizador (modo automático)</h2>
-  <div class="row"><label>Liga a cada</label>
-   <input id="ih" type="number" min="0" max="168"> h
-   <input id="im" type="number" min="0" max="59"> min</div>
-  <div class="row"><label>Fica ligado</label>
-   <input id="dh" type="number" min="0" max="168"> h
-   <input id="dm" type="number" min="0" max="59"> min</div>
-  <button class="primary" onclick="save()">Salvar</button>
-  <div id="msg"></div>
- </div>
- <a href="#" onclick="logout();return false">Sair deste aparelho</a>
+  <div class="card">
+    <h3>Últimas 24 h <span class="leg"><span><i style="background:var(--temp2)"></i>°C</span><span><i style="background:var(--hum2)"></i>%</span><span><i style="background:#4ade8040"></i>relé</span></span></h3>
+    <div class="chart" id="chart"><svg id="chartSvg"></svg><div class="empty" id="chartEmpty">Coletando dados… o primeiro ponto aparece 5 min depois que o ESP32 liga.</div></div>
+    <div class="xl" id="xl"></div>
+  </div>
+
+  <div class="card">
+    <h3>Temporizador <span id="tmMode" style="font-size:11px"></span></h3>
+    <div class="row">
+      <div class="box"><small>Liga a cada</small>
+        <div class="in"><input id="ih" type="number" min="0" max="168" inputmode="numeric"><em>h</em><input id="im" type="number" min="0" max="59" inputmode="numeric"><em>min</em></div></div>
+      <div class="box"><small>Fica ligado</small>
+        <div class="in tri"><input id="dh" type="number" min="0" max="168" inputmode="numeric"><em>h</em><input id="dm" type="number" min="0" max="59" inputmode="numeric"><em>min</em><input id="ds" type="number" min="0" max="59" inputmode="numeric"><em>s</em></div></div>
+    </div>
+    <div class="bar" id="bar"><i id="barI"></i></div>
+    <div class="bl"><span id="barL">--</span><span id="barP"></span></div>
+    <button class="btn" id="saveBtn" onclick="save()">Salvar</button>
+  </div>
+
+  <div class="foot"><a href="#" onclick="logout();return false">Sair deste aparelho</a></div>
 </div>
 </div>
+<div class="toast" id="toast"></div>
 
 <script>
 const $=id=>document.getElementById(id);
-let client=null, base='', st=null, filled=false, lastSeen=0, online=null, nextAt=null;
+const KEYS=['host','port','user','pass','base','name'];
+let client=null,base='',st=null,hist=null,filled=false,editing=false;
+let lastSeen=0,online=null,nextAt=null,histEndAt=null,lastMsg='';
 
-function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
-function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function store(k,v){try{v==null?localStorage.removeItem('rele_'+k):localStorage.setItem('rele_'+k,v)}catch(e){}}
+function load(k){try{return localStorage.getItem('rele_'+k)}catch(e){return null}}
+KEYS.forEach(k=>{const v=load(k);if(v)$(k).value=v;});
 
-['host','port','user','pass','base'].forEach(k=>{const v=load('rele_'+k); if(v) $(k).value=v;});
+let toastT;
+function toast(msg,err){const t=$('toast');t.textContent=msg;t.className='toast show'+(err?' err':'');clearTimeout(toastT);toastT=setTimeout(()=>t.className='toast',3000);}
+function pill(cls,txt){$('pill').className='pill '+cls;$('pillTx').textContent=txt;}
 
+/* ---------- conexão ---------- */
 function connect(){
- const host=$('host').value.trim(), port=$('port').value.trim()||'8084', user=$('user').value.trim(), pass=$('pass').value;
- base=$('base').value.trim().replace(/\/$/,'');
- if(!host||!user||!pass||!base){$('conn').textContent='Preencha todos os campos';return;}
- ['host','port','user','pass','base'].forEach(k=>store('rele_'+k,$(k).value.trim()));
- if(client) client.end(true);
- $('conn').textContent='Conectando...';
- client=mqtt.connect('wss://'+host+':'+port+'/mqtt',{username:user,password:pass,
-   clientId:'painel-'+Math.random().toString(16).slice(2,10),reconnectPeriod:4000,connectTimeout:10000});
- client.on('connect',()=>{
-   $('conn').textContent='Conectado ao servidor';
-   $('login').classList.add('hide'); $('panel').classList.remove('hide');
-   client.subscribe([base+'/status',base+'/online']);
- });
- client.on('error',e=>{$('conn').textContent='Erro: '+(e.message||e);
-   if(/auth|Not authorized|Bad user/i.test(e.message||'')){client.end(true);$('login').classList.remove('hide');$('panel').classList.add('hide');}});
- client.on('offline',()=>$('conn').textContent='Sem conexão com o servidor — tentando de novo...');
- client.on('message',(topic,buf)=>{
-   const s=buf.toString();
-   if(topic===base+'/online'){online=(s==='1');render();return;}
-   try{st=JSON.parse(s);lastSeen=Date.now();nextAt=st.next>=0?Date.now()+st.next*1000:null;render();}catch(e){}
- });
+  const host=$('host').value.trim(),port=$('port').value.trim()||'8084',user=$('user').value.trim(),pass=$('pass').value;
+  base=$('base').value.trim().replace(/\/$/,'');
+  if(!host||!user||!pass||!base){toast('Preencha endereço, usuário, senha e tópico',true);return;}
+  KEYS.forEach(k=>store(k,$(k).value.trim()));
+  applyName();
+  if(client)client.end(true);
+  pill('wait','Conectando');
+  client=mqtt.connect('wss://'+host+':'+port+'/mqtt',{username:user,password:pass,
+    clientId:'painel-'+Math.random().toString(16).slice(2,10),reconnectPeriod:4000,connectTimeout:10000});
+  client.on('connect',()=>{
+    $('login').classList.add('hide');$('panel').classList.remove('hide');
+    client.subscribe([base+'/status',base+'/online',base+'/hist']);
+    pill('wait','Aguardando placa');
+  });
+  client.on('error',e=>{
+    const m=e&&e.message||String(e);
+    if(/auth|Not authorized|Bad user|password/i.test(m)){client.end(true);$('login').classList.remove('hide');$('panel').classList.add('hide');pill('bad','Acesso negado');toast('Usuário ou senha incorretos',true);}
+    else toast('Erro: '+m,true);
+  });
+  client.on('offline',()=>pill('bad','Sem internet'));
+  client.on('reconnect',()=>pill('wait','Reconectando'));
+  client.on('message',(topic,buf)=>{
+    const s=buf.toString();
+    if(topic===base+'/online'){online=(s==='1');render();return;}
+    if(topic===base+'/hist'){try{hist=JSON.parse(s);drawChart();}catch(e){}return;}
+    try{
+      st=JSON.parse(s);lastSeen=Date.now();
+      nextAt=st.next>=0?Date.now()+st.next*1000:null;
+      if(typeof st.hage==='number'){histEndAt=Date.now()-st.hage*1000;}
+      if(st.msg&&st.msg!==lastMsg){if(lastMsg!=='')toast(st.msg,/inv|deve|desconh/i.test(st.msg));lastMsg=st.msg;}
+      render();drawChart();
+    }catch(e){}
+  });
 }
+function applyName(){const n=$('name').value.trim();$('title').textContent=n||'Painel do relé';document.title=n||'Painel do relé';}
+function logout(){['host','user','pass'].forEach(k=>store(k,null));if(client)client.end(true);location.reload();}
 
-function logout(){['host','user','pass'].forEach(k=>store('rele_'+k));if(client)client.end(true);location.reload();}
+/* ---------- utilidades ---------- */
+function fmtClock(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return h?h+':'+String(m).padStart(2,'0')+'h':m+':'+String(x).padStart(2,'0');}
+function fmtDur(s){s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);
+  const x=s%60,p=[];if(h)p.push(h+' h');if(m)p.push(m+' min');if(x||!p.length)p.push(x+' s');return p.join(' ');}
+function hhmm(d){return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+function num(v,dec){if(v==null)return'--';return Number.isInteger(v)||dec===0?String(Math.round(v)):v.toFixed(dec).replace('.',',');}
 
-function fmt(s){if(s<0)return'';const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
- return (h?h+'h ':'')+(h||m?m+'min ':'')+x+'s';}
-
+/* ---------- painel ---------- */
 function render(){
- if(!st) return;
- $('t').textContent=st.temp===null?'erro':st.temp.toFixed(1);
- $('h').textContent=st.hum===null?'erro':st.hum.toFixed(0);
- const rs=$('rs'); rs.textContent=st.relay?'LIGADO':'DESLIGADO'; rs.className='state '+(st.relay?'on':'off');
- const left=nextAt?Math.max(0,Math.round((nextAt-Date.now())/1000)):-1;
- $('nx').textContent=left>=0?((st.relay?'Desliga em ':'Liga em ')+fmt(left)):'Modo manual';
- ['auto','on','off'].forEach(m=>$('m-'+m).className=(st.mode===m?'sel':''));
- if(!filled){
-  $('ih').value=Math.floor(st.interval/3600);$('im').value=Math.floor(st.interval%3600/60);
-  $('dh').value=Math.floor(st.duration/3600);$('dm').value=Math.floor(st.duration%3600/60);filled=true;}
- if(st.msg) $('msg').textContent=st.msg;
- const age=(Date.now()-lastSeen)/1000;
- if(online===false||age>20) $('conn').textContent='Placa fora do ar (último dado há '+Math.round(age)+' s)';
- else if(client&&client.connected) $('conn').textContent='Placa on-line';
+  if(!st)return;
+  const age=(Date.now()-lastSeen)/1000, off=(online===false||age>20);
+  if(client&&!client.connected){}
+  else if(off)pill('bad','Placa fora do ar');
+  else pill('ok','On-line');
+  $('sub').textContent=base+' · '+(off?'último dado às '+hhmm(new Date(lastSeen)):'atualizado agora');
+  $('panel').querySelectorAll('.card').forEach(c=>c.classList.toggle('stale',off));
+
+  // mostradores (arco de 226 = 270°)
+  const tv=st.temp,hv=st.hum;
+  $('t').textContent=tv==null?'erro':num(tv,1)+'°';
+  $('h').textContent=hv==null?'erro':num(hv,0);
+  $('gT').setAttribute('stroke-dasharray',(tv==null?0:Math.min(1,Math.max(0,tv/50))*226)+' 302');
+  $('gH').setAttribute('stroke-dasharray',(hv==null?0:Math.min(1,Math.max(0,hv/100))*226)+' 302');
+
+  // relé
+  const on=st.relay;
+  $('rs').textContent=on?'LIGADO':'DESLIGADO';$('rs').className='state '+(on?'on':'off');
+  $('sw').classList.toggle('on',on);
+  ['auto','on','off'].forEach(m=>$('m-'+m).classList.toggle('on',st.mode===m));
+  const left=nextAt?Math.max(0,(nextAt-Date.now())/1000):-1;
+  const arc=$('ringArc');
+  if(st.mode==='auto'&&left>=0){
+    const phase=on?st.duration:st.interval-st.duration, done=Math.min(1,Math.max(0,1-left/phase));
+    arc.setAttribute('stroke-dasharray',(done*251)+' 252');arc.setAttribute('stroke',on?'var(--green)':'#4b5a78');
+    $('ringT').textContent=fmtClock(left);$('ringL').textContent='restam';
+    $('nx').textContent=(on?'Desliga às ':'Liga às ')+hhmm(new Date(nextAt));
+    const pos=on?st.duration-left:st.duration+(st.interval-st.duration-left);
+    $('barI').style.width=(Math.min(1,pos/st.interval)*100)+'%';
+    $('bar').classList.toggle('off',!on);
+    $('barL').textContent=on?'Ciclo atual: ligado há '+fmtDur(st.duration-left):'Ciclo atual: desligado, liga em '+fmtDur(left);
+    $('barP').textContent=Math.round(pos/st.interval*100)+'%';
+    $('tmMode').textContent='';
+  }else{
+    arc.setAttribute('stroke-dasharray',(on?251:0)+' 252');arc.setAttribute('stroke',on?'var(--green)':'#4b5a78');
+    $('ringT').textContent=on?'ON':'OFF';$('ringL').textContent='manual';
+    $('nx').textContent=on?'Ligado fixo':'Desligado fixo';
+    $('barI').style.width='0';$('barL').textContent='Temporizador pausado (modo manual)';$('barP').textContent='';
+    $('tmMode').textContent='vale no modo Automático';
+  }
+
+  if(!filled&&!editing){
+    $('ih').value=Math.floor(st.interval/3600);$('im').value=Math.floor(st.interval%3600/60);
+    $('dh').value=Math.floor(st.duration/3600);$('dm').value=Math.floor(st.duration%3600/60);$('ds').value=st.duration%60;filled=true;}
 }
 setInterval(render,1000);
+['ih','im','dh','dm','ds'].forEach(id=>{$(id).addEventListener('focus',()=>editing=true);});
 
+/* ---------- gráfico ---------- */
+let chartPts=null;
+function drawChart(){
+  const svg=$('chartSvg'),box=$('chart');
+  if(!hist||!hist.t||hist.t.length<2){svg.innerHTML='';$('chartEmpty').classList.remove('hide');$('xl').innerHTML='';chartPts=null;return;}
+  $('chartEmpty').classList.add('hide');
+  const W=box.clientWidth||330,H=box.clientHeight||150,padT=8,padB=4;
+  const n=hist.t.length,step=hist.step||300,end=histEndAt||Date.now(),span=Math.max(n-1,1);
+  const T=hist.t.map(v=>v==null?null:v/10),U=hist.h,R=hist.r||'';
+  const tv=T.filter(v=>v!=null),hv=U.filter(v=>v!=null);
+  if(!tv.length&&!hv.length){svg.innerHTML='';return;}
+  const rng=(a,pad)=>{let lo=Math.min(...a),hi=Math.max(...a);if(hi-lo<pad){const m=(hi+lo)/2;lo=m-pad/2;hi=m+pad/2;}const p=(hi-lo)*.15;return[lo-p,hi+p];};
+  const [tl,th]=tv.length?rng(tv,4):[0,50],[hl,hh]=hv.length?rng(hv,10):[0,100];
+  const X=i=>i/span*W, YT=v=>padT+(1-(v-tl)/(th-tl))*(H-padT-padB), YH=v=>padT+(1-(v-hl)/(hh-hl))*(H-padT-padB);
+  const path=(arr,Y)=>{let d='',pen=false;arr.forEach((v,i)=>{if(v==null){pen=false;return;}d+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true;});return d;};
+  // faixas do relé
+  let bands='',s0=-1;
+  for(let i=0;i<=n;i++){const r=R[i]==='1';if(r&&s0<0)s0=i;if(!r&&s0>=0){const x0=X(Math.max(0,s0-.5)),x1=X(Math.min(n-1,i-.5));bands+=`<rect x="${x0}" y="0" width="${Math.max(2,x1-x0)}" height="${H}" fill="#4ade80" opacity=".1"/>`;s0=-1;}}
+  // área da temperatura (só do primeiro ao último ponto válido)
+  const tFirst=T.findIndex(v=>v!=null),tLast=T.length-1-[...T].reverse().findIndex(v=>v!=null);
+  const tPath=path(T,YT),area=tFirst>=0?tPath+`L${X(tLast)} ${H}L${X(tFirst)} ${H}Z`:'';
+  const grid=[.25,.5,.75].map(f=>`<line x1="0" x2="${W}" y1="${padT+f*(H-padT-padB)}" y2="${padT+f*(H-padT-padB)}" stroke="var(--line)"/>`).join('');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=`<defs><linearGradient id="fa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f97316" stop-opacity=".32"/><stop offset="1" stop-color="#f97316" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${bands}
+    ${area?`<path d="${area}" fill="url(#fa)"/>`:''}
+    <path d="${tPath}" fill="none" stroke="var(--temp2)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${path(U,YH)}" fill="none" stroke="var(--hum2)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="cross" class="hide"><line id="cl" y1="0" y2="${H}" stroke="#ffffff40"/><circle id="ct" r="4" fill="var(--temp2)" stroke="#0b0f17" stroke-width="2"/><circle id="ch" r="4" fill="var(--hum2)" stroke="#0b0f17" stroke-width="2"/></g>`;
+  chartPts={n,X,YT,YH,T,U,R,W,step,end};
+  // eixo de horas
+  const t0=end-(n-1)*step*1000,lab=[];
+  for(let k=0;k<5;k++){const tt=t0+(end-t0)*k/4;lab.push(k===4?'agora':hhmm(new Date(tt)));}
+  $('xl').innerHTML=lab.map(s=>`<span>${s}</span>`).join('');
+}
+function showTip(ev){
+  if(!chartPts)return;const r=$('chart').getBoundingClientRect(),c=chartPts;
+  const x=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+  const i=Math.max(0,Math.min(c.n-1,Math.round(x/c.W*(c.n-1))));
+  const g=$('cross');if(!g)return;g.classList.remove('hide');
+  const xi=c.X(i);$('cl').setAttribute('x1',xi);$('cl').setAttribute('x2',xi);
+  const tv=c.T[i],hv=c.U[i];
+  $('ct').setAttribute('cx',xi);$('ct').setAttribute('cy',tv==null?-99:c.YT(tv));
+  $('ch').setAttribute('cx',xi);$('ch').setAttribute('cy',hv==null?-99:c.YH(hv));
+  let tip=$('tipEl');if(!tip){tip=document.createElement('div');tip.id='tipEl';tip.className='tip';$('chart').appendChild(tip);}
+  const when=new Date(c.end-(c.n-1-i)*c.step*1000);
+  tip.innerHTML=`<small>${hhmm(when)}</small> · <b style="color:var(--temp1)">${tv==null?'--':num(tv,1)+'°C'}</b> · <b style="color:var(--hum1)">${hv==null?'--':hv+'%'}</b>${c.R[i]==='1'?' · <span style="color:var(--green)">relé</span>':''}`;
+  tip.style.left=Math.max(70,Math.min(c.W-70,xi))+'px';tip.classList.remove('hide');
+}
+function hideTip(){const g=$('cross');if(g)g.classList.add('hide');const t=$('tipEl');if(t)t.classList.add('hide');}
+$('chart').addEventListener('mousemove',showTip);$('chart').addEventListener('mouseleave',hideTip);
+$('chart').addEventListener('touchstart',showTip,{passive:true});$('chart').addEventListener('touchmove',showTip,{passive:true});
+$('chart').addEventListener('touchend',()=>setTimeout(hideTip,1500));
+window.addEventListener('resize',drawChart);
+
+/* ---------- comandos ---------- */
 function send(cmd){
- if(!client||!client.connected){$('msg').textContent='Sem conexão';return;}
- client.publish(base+'/cmd',cmd,{qos:1}); $('msg').textContent='Enviando...';
+  if(!client||!client.connected){toast('Sem conexão com o servidor',true);return;}
+  client.publish(base+'/cmd',cmd,{qos:1});toast('Enviando…');
 }
+function toggle(){if(!st)return;send(st.relay?'mode:off':'mode:on');}
 function save(){
- const v=id=>parseInt($(id).value||'0',10);
- const iv=v('ih')*3600+v('im')*60, du=v('dh')*3600+v('dm')*60;
- if(iv<60||iv>7*24*3600){$('msg').textContent='Intervalo deve ser entre 1 min e 7 dias';return;}
- if(du<60||du>=iv){$('msg').textContent='Tempo ligado deve ser de pelo menos 1 min e menor que o intervalo';return;}
- filled=false; send('cfg:'+iv+','+du);
+  const v=id=>parseInt($(id).value||'0',10);
+  const iv=v('ih')*3600+v('im')*60,du=v('dh')*3600+v('dm')*60+v('ds');
+  if(iv<60||iv>7*24*3600){toast('"Liga a cada" deve ficar entre 1 min e 7 dias',true);return;}
+  if(du<1||du>=iv){toast('"Fica ligado" deve ter pelo menos 1 s e ser menor que "Liga a cada"',true);return;}
+  editing=false;filled=false;send('cfg:'+iv+','+du);
 }
 
-if(load('rele_host')&&load('rele_user')&&load('rele_pass')) connect();
-</script></body></html>
+applyName();
+if(load('host')&&load('user')&&load('pass'))connect();
+</script>
+</body></html>
